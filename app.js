@@ -40,6 +40,9 @@ function seed() {
     ['predict', '예측하다', 'Nobody can predict the future.'],
     ['vivid', '생생한, 선명한', 'I have a vivid memory of that summer.'],
     ['take care of', '~을 돌보다', 'I take care of my little brother after school.'],
+    ['be good at -ing', '~을 잘하다', 'She is good at drawing pictures.'],
+    ['decide to-v', '~하기로 결정하다', 'We decided to stay home.'],
+    ['look forward to -ing', '~을 고대하다', 'I am looking forward to seeing you.'],
   ];
   return { decks: [d], words: list.map((r, i) => ({ ...newWord(d.id, ...r), added: Date.now() + i })), log: {}, set: { auto: true } };
 }
@@ -201,6 +204,8 @@ function renderHome() {
 const MODES = [
   { id: 'flash', name: '플래시카드', desc: '카드를 뒤집으며 아는지 스스로 확인해요.', icon: '<rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/>' },
   { id: 'mcq', name: '4지선다 퀴즈', desc: '보기 4개 중에서 맞는 뜻·단어를 골라요.', icon: '<circle cx="6" cy="7" r="2"/><circle cx="6" cy="17" r="2"/><path d="M11 7h9M11 17h9"/>' },
+  { id: 'meaning', name: '뜻 쓰기', desc: '영어를 보고 뜻을 직접 써요. 애매하면 스스로 채점해요.', icon: '<path d="M4 6h10M4 11h7M4 16h4"/><path d="M13 19l7-7-2-2-7 7v2z"/>' },
+  { id: 'blank', name: '스펠링 빈칸 채우기', desc: '군데군데 빠진 알파벳을 채워 넣어요.', icon: '<path d="M3 18h4M10 18h4M17 18h4"/><path d="M5 14V8l2-2 2 2v6M5 11h4M18 6v8"/>' },
   { id: 'type', name: '스펠링 쓰기', desc: '뜻을 보고 영어 철자를 직접 입력해요.', icon: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>' },
   { id: 'listen', name: '듣고 받아쓰기', desc: '원어민 발음을 듣고 단어를 받아 써요.', icon: '<path d="M3 10v4h4l5 4V6L7 10z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>' },
   { id: 'scramble', name: '철자 배열', desc: '뒤섞인 알파벳을 순서대로 맞춰요.', icon: '<rect x="3" y="9" width="5" height="6" rx="1"/><rect x="10" y="9" width="5" height="6" rx="1"/><rect x="17" y="9" width="4" height="6" rx="1"/><path d="M5 5c3-2 9-2 12 0M17 19c-3 2-9 2-12 0"/>' },
@@ -270,7 +275,9 @@ function next() {
   let m = ses.mode;
   if (m === 'mix') {
     const opts = ['mcq', 'type', 'mcq'];
-    if (letters(w).length >= 2 && letters(w).length <= 16) opts.push('scramble');
+    if (isPhrase(w) ? first(w).split(/\s+/).length <= 7 : letters(w).length >= 2 && letters(w).length <= 16) opts.push('scramble');
+    if (letters(w).length >= 3) opts.push('blank');
+    opts.push('meaning');
     if (clozeOf(w)) opts.push('cloze');
     if (TTS) opts.push('listen');
     m = opts[Math.random() * opts.length | 0];
@@ -295,27 +302,71 @@ stage.addEventListener('click', e => {
 });
 function head(w, speak = true) {
   return `<button class="star ${w.star ? 'on' : ''}" data-star="${esc(w.id)}" aria-label="별표">★</button>` +
-    (speak ? `<button class="speak" data-say="${esc(w.word)}" aria-label="발음 듣기">${SPK}</button>` : '');
+    (speak ? `<button class="speak" data-say="${esc(sp(w))}" aria-label="발음 듣기">${SPK}</button>` : '');
 }
 const norm = s => String(s).toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').replace(/[.!?,;]+$/, '').trim();
-const letters = w => w.word.replace(/\s+/g, '');
+/* 숙어·부정사 표기: ~, -ing, to-v, sb, sth, one's, (sb), A/B 같은 자리 표시 */
+const PH_CI = /^(~.*|-\w*|v-?ing|sb'?s?|sth'?s?|somebody('s)?|someone('s)?|something|one's|oneself|my|your|his|her|its|our|their|me|him|us|them|it|(my|your|him|her|it|our|them)sel(f|ves)|…|\.\.\.)$/i;
+const isPH = t => PH_CI.test(t) || /^[AB]$/.test(t) || /[가-힣]/.test(t);
+const prep = s => String(s).replace(/[’‘`]/g, "'")
+  .replace(/\bto[-\s]?(?:v|inf)\b/gi, 'to ~').replace(/\bto[-\s]?(?:부정사|동사원형)/gi, 'to ~')
+  .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ~ ').replace(/~/g, ' ~').trim();
+/* 자리 표시를 뺀 핵심 표현: 채점을 너그럽게 하기 위해 사용 */
+const core = s => prep(s).split(/\s+/).filter(t => t && !isPH(t)).join(' ').toLowerCase().replace(/[.!?,;]+$/, '').trim();
+const first = w => w.word.split('/')[0].trim();
+const isPhrase = w => first(w).split(/\s+/).length >= 2;
+/* 발음용 텍스트 */
+const sp = w => first(w).replace(/\([^)]*\)/g, ' ').replace(/\bsb\b/gi, 'somebody').replace(/\bsth\b/gi, 'something')
+  .replace(/\bto-(v|inf)\b/gi, 'to').replace(/~\S*/g, ' ').replace(/(^|\s)-\w*/g, ' ').replace(/[가-힣]+/g, ' ').replace(/\s+/g, ' ').trim() || w.word;
+const letters = w => first(w).replace(/\s+/g, '');
 function accepts(w) {
   const a = w.word.split('/').map(s => s.trim()).filter(Boolean);
   const noParen = w.word.replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim();
   if (noParen && noParen !== w.word) a.push(noParen);
   return a;
 }
+const isRight = (input, list) => { const n = norm(input), c = core(input); return list.some(a => norm(a) === n || (c && core(a) === c)); };
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const IRR = { take: 'took|taken', get: 'got|gotten', make: 'made', give: 'gave|given', go: 'went|gone|goes', come: 'came', do: 'did|done|does',
+  have: 'has|had', keep: 'kept', run: 'ran', find: 'found', bring: 'brought', think: 'thought', put: 'put', set: 'set', hold: 'held',
+  break: 'broke|broken', fall: 'fell|fallen', see: 'saw|seen', tell: 'told', say: 'said', stand: 'stood', catch: 'caught',
+  leave: 'left', pay: 'paid', lose: 'lost', send: 'sent', spend: 'spent', grow: 'grew|grown', throw: 'threw|thrown', write: 'wrote|written',
+  speak: 'spoke|spoken', feel: 'felt', meet: 'met', become: 'became', begin: 'began|begun', buy: 'bought', fight: 'fought', lead: 'led', let: 'let', hang: 'hung' };
+/* 예문에서 단어·숙어 위치 찾기 (활용형, be동사, 사이에 낀 목적어 허용) */
 function clozeOf(w) {
   if (!w.ex) return null;
-  const base = w.word.replace(/\(.*?\)/g, '').trim();
-  if (!base) return null;
-  const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const stems = [base]; if (base.length >= 4) stems.push(base.slice(0, -1)); if (base.length >= 6) stems.push(base.slice(0, -2));
-  for (const st of stems) {
-    const m = w.ex.match(new RegExp('(^|[^A-Za-z])(' + reEsc(st) + "[a-z]*)", 'i'));
-    if (m) { const at = m.index + m[1].length; return { before: w.ex.slice(0, at), ans: m[2], after: w.ex.slice(at + m[2].length) }; }
+  const parts = [];
+  for (const t of prep(first(w)).split(/\s+/).filter(Boolean)) {
+    if (isPH(t)) { if (parts.length && parts[parts.length - 1] !== '*') parts.push('*'); }
+    else parts.push(t.toLowerCase());
   }
-  return null;
+  while (parts[parts.length - 1] === '*') parts.pop();
+  if (!parts.length) return null;
+  const tokRe = t => {
+    if (IRR[t]) return '(' + reEsc(t) + "[a-z']*|" + IRR[t] + ')';
+    if (t === 'be') return "(be|am|is|are|was|were|been|being|'m|'re|'s)";
+    if (t === "one's") return "(one's|my|your|his|her|its|our|their|[a-z]+'s)";
+    if (t === 'oneself') return '(oneself|myself|yourself|himself|herself|itself|ourselves|yourselves|themselves)';
+    if (t.length >= 4) return '(' + reEsc(t.slice(0, -1)) + "[a-z']*)";
+    if (t.length >= 3) return '(' + reEsc(t) + "[a-z']*)";
+    return '(' + reEsc(t) + ')';
+  };
+  let body = '', prev = null;
+  for (const p of parts) {
+    if (p === '*') { body += "(?:\\s+[\\w'-]+){1,3}"; prev = '*'; continue; }
+    body += (prev === null ? '' : '\\s+') + tokRe(p); prev = p;
+  }
+  let m = null;
+  try { m = new RegExp('(?<![A-Za-z])' + body + '(?![A-Za-z])', 'id').exec(w.ex); } catch (e) { return null; }
+  if (!m) return null;
+  const segs = []; let pos = 0; const blanks = [];
+  for (let g = 1; g < m.length; g++) {
+    if (!m.indices[g]) continue;
+    const [s, e] = m.indices[g];
+    segs.push({ t: w.ex.slice(pos, s) }); segs.push({ b: true, t: w.ex.slice(s, e) }); blanks.push(w.ex.slice(s, e)); pos = e;
+  }
+  segs.push({ t: w.ex.slice(pos) });
+  return { segs, ans: blanks.join(' '), n: blanks.length };
 }
 function distractors(w, n, field) {
   const key = x => norm(x[field]);
@@ -342,7 +393,7 @@ R.flash = w => {
   const flip = () => {
     flipped = !flipped; $('#fc .back').hidden = !flipped; $('#fa').hidden = false;
     $('#fc .tapnote').textContent = flipped ? '스스로 채점해 주세요' : '카드를 누르거나 스페이스바를 눌러 뒤집기';
-    if (flipped && !en) autoSay(w.word);
+    if (flipped && !en) autoSay(sp(w));
   };
   const answer = ok => { if (done) return; done = true; record(w, ok); advance(); };
   $('#fc').addEventListener('click', flip);
@@ -352,7 +403,7 @@ R.flash = w => {
     else if (!$('#fa').hidden && (e.key === '1' || e.key === 'ArrowLeft')) answer(false);
     else if (!$('#fa').hidden && (e.key === '2' || e.key === 'ArrowRight')) answer(true);
   };
-  if (en) autoSay(w.word);
+  if (en) autoSay(sp(w));
 };
 
 R.mcq = w => {
@@ -373,21 +424,22 @@ R.mcq = w => {
     record(w, ok);
     $('#fb').innerHTML = `<div class="feedback ${ok ? 'ok' : 'no'}">${ok ? '정답!' : '아쉬워요.'} <span class="en">${esc(w.word)}</span> · ${esc(w.mean)}${w.ex ? `<div class="qex">${esc(w.ex)}</div>` : ''}</div>
       ${ok ? '' : '<div class="actions"><button class="primary" id="nx">다음 (Enter)</button></div>'}`;
-    if (!en) autoSay(w.word);
+    if (!en) autoSay(sp(w));
     if (ok) setTimeout(go, 900); else $('#nx').onclick = go;
   };
   $('.answers').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) pick(+b.dataset.i); });
   keyH = e => { if (/^[1-4]$/.test(e.key)) pick(+e.key - 1); else if (e.key === 'Enter' && done === true) go(); };
-  if (en) autoSay(w.word);
+  if (en) autoSay(sp(w));
 };
 
 function typedQ(w, { label, body, accept, hint = true, speakBtn = false, extra = '', onRender }) {
   const target = accept[0];
   stage.innerHTML = `<div class="card">${head(w, speakBtn)}<div class="qlabel">${label}</div>${body}${hint ? '<div class="hintline" id="hl"></div>' : ''}</div>
-    <form class="answer-in" id="af"><input id="ai" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="영어로 입력"><button class="primary">확인</button></form>
+    <form class="answer-in" id="af"><input id="ai" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${/[~(]|\b(sb|sth)\b|-ing|to-v/i.test(w.word) ? '영어로 입력 (~, sb 같은 표시는 생략 가능)' : '영어로 입력'}"><button class="primary">확인</button></form>
     <div class="actions" id="ab">${extra}${hint ? '<button class="ghost" data-x="hint">힌트 한 글자</button>' : ''}<button class="ghost" data-x="skip">모르겠어요</button></div><div id="fb"></div>`;
   const inp = $('#ai'); let hints = 0, done = false; const tok = ses;
-  const drawHint = () => { if (hint) $('#hl').textContent = [...target].map((c, i) => c === ' ' ? ' ' : (i < hints ? c : '_')).join(' '); };
+  const lettersAt = [...target].map((c, i) => /[A-Za-z]/.test(c) ? i : -1).filter(i => i >= 0);
+  const drawHint = () => { if (!hint) return; const open = new Set(lettersAt.slice(0, hints)); $('#hl').textContent = [...target].map((c, i) => c === ' ' ? '\u00a0' : (/[A-Za-z]/.test(c) && !open.has(i) ? '_' : c)).join(' '); };
   const go = () => { if (ses === tok && done !== 'gone') { done = 'gone'; advance(); } };
   const finish = (ok, v) => {
     if (done) return; done = true;
@@ -399,17 +451,17 @@ function typedQ(w, { label, body, accept, hint = true, speakBtn = false, extra =
       ${!ok && v ? `<div class="diff">입력: ${diffHtml(v, target)}</div>` : ''}${w.ex && !body.includes('cloze') ? `<div class="qex">${esc(w.ex)}</div>` : ''}</div>
       <div class="actions"><button class="primary" id="nx">다음 (Enter)</button></div>`;
     $('#nx').onclick = go;
-    autoSay(w.word);
+    autoSay(sp(w));
     if (counted) setTimeout(go, 1400);
   };
   $('#af').addEventListener('submit', e => {
     e.preventDefault(); const v = inp.value; if (!v.trim()) return inp.focus();
-    finish(accept.some(a => norm(a) === norm(v)), v);
+    finish(isRight(v, accept), v);
   });
   $('#ab').addEventListener('click', e => {
     const b = e.target.closest('[data-x]'); if (!b) return;
     if (b.dataset.x === 'skip') finish(false, '');
-    else if (b.dataset.x === 'hint') { hints = Math.min(target.length, hints + 1); drawHint(); inp.focus(); }
+    else if (b.dataset.x === 'hint') { hints = Math.min(lettersAt.length, hints + 1); drawHint(); inp.focus(); }
   });
   keyH = e => { if (e.key === 'Enter' && done === true) { e.preventDefault(); go(); } };
   drawHint(); onRender && onRender();
@@ -421,28 +473,30 @@ R.type = w => typedQ(w, {
 });
 R.listen = w => typedQ(w, {
   label: '발음을 듣고 단어를 받아 쓰세요', accept: accepts(w), hint: true,
-  body: `<button class="speak" style="position:static;width:96px;height:96px;margin:8px auto" data-say="${esc(w.word)}" aria-label="다시 듣기">${SPK}</button>`,
+  body: `<button class="speak" style="position:static;width:96px;height:96px;margin:8px auto" data-say="${esc(sp(w))}" aria-label="다시 듣기">${SPK}</button>`,
   extra: '<button class="ghost" type="button" id="slow">천천히 듣기</button>',
-  onRender: () => { say(w.word); $('#slow').onclick = () => say(w.word, 0.55); },
+  onRender: () => { say(sp(w)); $('#slow').onclick = () => say(sp(w), 0.55); },
 });
 R.cloze = w => {
   const c = clozeOf(w);
   if (!c) return R.type(w);
   typedQ(w, {
-    label: '빈칸에 알맞은 단어를 쓰세요', accept: [c.ans, ...accepts(w)],
-    body: `<div class="cloze">${esc(c.before)}<u>&nbsp;</u>${esc(c.after)}</div><div class="qex" style="font-style:normal;font-family:inherit">뜻: ${esc(w.mean)}</div>`,
+    label: c.n > 1 ? `빈칸 ${c.n}곳에 들어갈 말을 순서대로 띄어 쓰세요` : '빈칸에 알맞은 말을 쓰세요', accept: [c.ans, ...accepts(w)],
+    body: `<div class="cloze">${c.segs.map(g => g.b ? '<u>&nbsp;</u>' : esc(g.t)).join('')}</div><div class="qex" style="font-style:normal;font-family:inherit">뜻: ${esc(w.mean)}</div>`,
   });
 };
 
 R.scramble = w => {
-  const target = letters(w), chars = [...target];
+  const phrase = isPhrase(w);
+  const chars = phrase ? first(w).split(/\s+/) : [...letters(w)];
+  const target = chars.join(phrase ? ' ' : '');
   let order = shuffle(chars.map((_, i) => i));
-  for (let t = 0; t < 8 && chars.length > 1 && order.map(i => chars[i]).join('') === target; t++) order = shuffle(order);
+  for (let t = 0; t < 8 && chars.length > 1 && order.map(i => chars[i]).join(phrase ? ' ' : '') === target; t++) order = shuffle(order);
   let built = [], done = false; const tok = ses;
-  stage.innerHTML = `<div class="card">${head(w, false)}<div class="qlabel">알파벳을 순서대로 눌러 단어를 완성하세요</div>
+  stage.innerHTML = `<div class="card">${head(w, false)}<div class="qlabel">${phrase ? '단어를 순서대로 눌러 표현을 완성하세요' : '알파벳을 순서대로 눌러 단어를 완성하세요'}</div>
     <div class="qword ko">${esc(w.mean)}</div><div class="built" id="bt"></div></div>
     <div class="tiles" id="tl"></div>
-    <div class="actions" id="ab"><button class="ghost" data-x="undo">한 글자 지우기</button><button class="ghost" data-x="reset">처음부터</button><button class="ghost" data-x="skip">모르겠어요</button></div><div id="fb"></div>`;
+    <div class="actions" id="ab"><button class="ghost" data-x="undo">${phrase ? '하나 지우기' : '한 글자 지우기'}</button><button class="ghost" data-x="reset">처음부터</button><button class="ghost" data-x="skip">모르겠어요</button></div><div id="fb"></div>`;
   const draw = () => {
     $('#bt').innerHTML = built.map((ti, k) => `<button class="tile" data-b="${k}">${esc(chars[ti])}</button>`).join('');
     $('#tl').innerHTML = order.map(ti => `<button class="tile" data-t="${ti}" ${built.includes(ti) ? 'disabled' : ''}>${esc(chars[ti])}</button>`).join('');
@@ -450,13 +504,13 @@ R.scramble = w => {
   const go = () => { if (ses === tok && done !== 'gone') { done = 'gone'; advance(); } };
   const check = () => {
     if (built.length !== chars.length) return;
-    const ok = built.map(i => chars[i]).join('').toLowerCase() === target.toLowerCase();
+    const ok = built.map(i => chars[i]).join(phrase ? ' ' : '').toLowerCase() === target.toLowerCase();
     end(ok);
   };
   const end = ok => {
     if (done) return; done = true; record(w, ok); $('#ab').hidden = true;
     $('#fb').innerHTML = `<div class="feedback ${ok ? 'ok' : 'no'}">${ok ? '정답!' : '정답은'} <span class="en">${esc(w.word)}</span> · ${esc(w.mean)}</div><div class="actions"><button class="primary" id="nx">다음 (Enter)</button></div>`;
-    $('#nx').onclick = go; autoSay(w.word);
+    $('#nx').onclick = go; autoSay(sp(w));
     if (ok) setTimeout(go, 1200);
   };
   const add = ti => { if (done || built.includes(ti)) return; built.push(ti); draw(); check(); };
@@ -471,9 +525,124 @@ R.scramble = w => {
     if (e.key === 'Enter' && done === true) return go();
     if (done) return;
     if (e.key === 'Backspace') { e.preventDefault(); built.pop(); draw(); return; }
-    if (e.key.length === 1) { const ti = order.find(i => !built.includes(i) && chars[i].toLowerCase() === e.key.toLowerCase()); if (ti !== undefined) add(ti); }
+    if (e.key.length === 1) { const ti = order.find(i => !built.includes(i) && chars[i][0].toLowerCase() === e.key.toLowerCase()); if (ti !== undefined) add(ti); }
   };
   draw();
+};
+
+/* 스펠링 빈칸 채우기: 군데군데 빠진 알파벳만 채운다 */
+R.blank = w => {
+  const target = first(w);
+  const inParen = new Set();
+  target.replace(/\([^)]*\)|\[[^\]]*\]/g, (m, at) => { for (let i = 0; i < m.length; i++) inParen.add(at + i); return m; });
+  const cand = [], all = [];
+  let pos = 0;
+  for (const t of target.split(/(\s+)/)) {
+    if (!t) continue;
+    if (/^\s+$/.test(t)) { pos += t.length; continue; }
+    const ph = isPH(t.replace(/[()[\]]/g, '')) || /^to-?(v|inf|부정사|동사원형)$/i.test(t);
+    for (let k = 0; k < t.length; k++) {
+      const p = pos + k;
+      if (!/[A-Za-z]/.test(t[k])) continue;
+      all.push(p);
+      if (!ph && !inParen.has(p) && t.length >= 3 && !(k === 0 && t.length > 3)) cand.push(p);
+    }
+    pos += t.length;
+  }
+  let pool = cand.length ? cand : all.slice(all.length > 1 ? 1 : 0);
+  let n = Math.max(1, Math.round(pool.length * 0.45));
+  if (all.length >= 2) n = Math.min(n, all.length - 1);
+  const hidden = new Set(shuffle(pool).slice(0, n));
+  const html = target.split(/(\s+)/).filter(Boolean).reduce((acc, t) => {
+    if (/^\s+$/.test(t)) { acc.h += '<span class="sp"></span>'; acc.p += t.length; return acc; }
+    acc.h += '<span class="tk">' + [...t].map((c, k) => hidden.has(acc.p + k)
+      ? `<input class="cell" data-p="${acc.p + k}" maxlength="1" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="빈칸">`
+      : `<span class="ch">${esc(c)}</span>`).join('') + '</span>';
+    acc.p += t.length; return acc;
+  }, { h: '', p: 0 }).h;
+  let done = false; const tok = ses;
+  stage.innerHTML = `<div class="card">${head(w, false)}<div class="qlabel">빈칸에 빠진 알파벳을 채우세요</div>
+    <div class="qword ko">${esc(w.mean)}</div><div class="spell" id="sp">${html}</div></div>
+    <div class="actions" id="ab"><button class="primary" data-x="check">확인 (Enter)</button><button class="ghost" data-x="skip">모르겠어요</button></div><div id="fb"></div>`;
+  const cells = $$('#sp .cell');
+  const go = () => { if (ses === tok && done !== 'gone') { done = 'gone'; advance(); } };
+  const right = c => c.value.toLowerCase() === target[+c.dataset.p].toLowerCase();
+  const end = ok => {
+    if (done) return; done = true;
+    cells.forEach(c => { c.disabled = true; c.classList.add(right(c) ? 'ok' : 'no'); if (!right(c)) c.value = target[+c.dataset.p]; });
+    record(w, ok); $('#ab').hidden = true;
+    const shown = [...target].map((c, i) => hidden.has(i) ? `<mark>${esc(c)}</mark>` : esc(c)).join('');
+    $('#fb').innerHTML = `<div class="feedback ${ok ? 'ok' : 'no'}">${ok ? '정답!' : '정답은'} <span class="en">${shown}</span> · ${esc(w.mean)}${w.ex ? `<div class="qex">${esc(w.ex)}</div>` : ''}</div>
+      <div class="actions"><button class="primary" id="nx">다음 (Enter)</button></div>`;
+    $('#nx').onclick = go; autoSay(sp(w));
+    if (ok) setTimeout(go, 1300);
+  };
+  const check = () => {
+    const empty = cells.find(c => !c.value);
+    if (empty) { empty.focus(); toast('빈칸을 모두 채워 주세요.'); return; }
+    end(cells.every(right));
+  };
+  cells.forEach((c, i) => {
+    c.addEventListener('input', () => {
+      c.value = c.value.replace(/[^A-Za-z'-]/g, '').slice(-1);
+      if (c.value && cells[i + 1]) cells[i + 1].focus();
+      if (cells.every(x => x.value) && cells.every(right)) end(true);
+    });
+    c.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); check(); }
+      else if (e.key === 'Backspace' && !c.value && cells[i - 1]) { e.preventDefault(); cells[i - 1].value = ''; cells[i - 1].focus(); }
+      else if (e.key === 'ArrowLeft' && cells[i - 1]) cells[i - 1].focus();
+      else if (e.key === 'ArrowRight' && cells[i + 1]) cells[i + 1].focus();
+    });
+    c.addEventListener('focus', () => c.select());
+  });
+  $('#ab').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b || done) return; b.dataset.x === 'skip' ? end(false) : check(); });
+  keyH = e => { if (e.key === 'Enter' && done === true) { e.preventDefault(); go(); } };
+  setTimeout(() => cells[0] && cells[0].focus(), 40);
+};
+
+/* 뜻 쓰기: 영어를 보고 뜻을 직접 입력, 애매하면 스스로 채점 */
+const kn = s => String(s).replace(/\([^)]*\)|\[[^\]]*\]/g, '').replace(/[~\s.,'"·…!?\-]/g, '').toLowerCase();
+function meaningMatch(v, mean) {
+  const x = kn(v); if (!x) return false;
+  const parts = [...mean.split(/[,;/·\n]|\d+\./), mean].map(kn).filter(Boolean);
+  return parts.some(p => p === x || (x.length >= 2 && ((p.includes(x) && x.length >= p.length * 0.6) || (x.includes(p) && p.length >= 2))));
+}
+R.meaning = w => {
+  stage.innerHTML = `<div class="card">${head(w)}<div class="qlabel">이 ${isPhrase(w) ? '표현' : '단어'}의 뜻을 쓰세요</div><div class="qword">${esc(w.word)}</div></div>
+    <form class="answer-in" id="af"><input id="ai" class="ko-in" autocomplete="off" placeholder="뜻을 한국어로 입력"><button class="primary">확인</button></form>
+    <div class="actions" id="ab"><button class="ghost" data-x="skip">모르겠어요</button></div><div id="fb"></div>`;
+  const inp = $('#ai'); let state = 'ask'; const tok = ses;
+  const go = () => { if (ses === tok && state !== 'gone') { state = 'gone'; advance(); } };
+  const end = (ok, v) => {
+    if (state === 'done' || state === 'gone') return; state = 'done';
+    record(w, ok);
+    $('#fb').innerHTML = `<div class="feedback ${ok ? 'ok' : 'no'}">${ok ? '정답!' : '정답은'} <span class="en">${esc(w.word)}</span> · ${esc(w.mean)}
+      ${v && !ok ? `<div>내 답: ${esc(v)}</div>` : ''}${w.ex ? `<div class="qex">${esc(w.ex)}</div>` : ''}</div>
+      <div class="actions"><button class="primary" id="nx">다음 (Enter)</button></div>`;
+    $('#nx').onclick = go;
+    if (ok) setTimeout(go, 1300);
+  };
+  const judge = v => {
+    state = 'judge';
+    $('#fb').innerHTML = `<div class="feedback">정답 뜻: <b>${esc(w.mean)}</b><div>내 답: ${esc(v)}</div><div class="hint">비슷한 뜻이면 맞은 걸로 해 주세요.</div></div>
+      <div class="actions"><button class="primary btn-know" id="jy">맞았어요 (1)</button><button class="primary btn-dont" id="jn">틀렸어요 (2)</button></div>`;
+    $('#jy').onclick = () => end(true, v); $('#jn').onclick = () => end(false, v);
+  };
+  $('#af').addEventListener('submit', e => {
+    e.preventDefault(); if (state !== 'ask') return;
+    const v = inp.value.trim(); if (!v) return inp.focus();
+    inp.disabled = true; $('#af button').disabled = true; $('#ab').hidden = true;
+    meaningMatch(v, w.mean) ? end(true, v) : judge(v);
+  });
+  $('#ab').addEventListener('click', e => { if (e.target.closest('[data-x=skip]') && state === 'ask') { inp.disabled = true; $('#ab').hidden = true; end(false, ''); } });
+  keyH = e => {
+    if (state === 'judge' && e.key === '1') end(true, inp.value.trim());
+    else if (state === 'judge' && e.key === '2') end(false, inp.value.trim());
+    else if (state === 'done' && e.key === 'Enter') { e.preventDefault(); go(); }
+  };
+  autoSay(sp(w));
+  setTimeout(() => inp.focus(), 40);
 };
 
 R.match = () => {
@@ -488,7 +657,7 @@ R.match = () => {
   const byId = id => words.find(w => w.id === id);
   stage.querySelector('.match').addEventListener('click', e => {
     const b = e.target.closest('.mt'); if (!b || b.classList.contains('done') || ses !== tok) return;
-    if (!sel || sel.dataset.side === b.dataset.side) { if (sel) sel.classList.remove('sel'); sel = b; b.classList.add('sel'); if (b.dataset.side === 'L') autoSay(byId(b.dataset.id).word); return; }
+    if (!sel || sel.dataset.side === b.dataset.side) { if (sel) sel.classList.remove('sel'); sel = b; b.classList.add('sel'); if (b.dataset.side === 'L') autoSay(sp(byId(b.dataset.id))); return; }
     const L = sel.dataset.side === 'L' ? sel : b, Rb = sel.dataset.side === 'L' ? b : sel;
     const lw = byId(L.dataset.id), rw = byId(Rb.dataset.id);
     sel.classList.remove('sel'); sel = null;
@@ -575,7 +744,7 @@ $('#w-table').addEventListener('click', async e => {
   const b = e.target.closest('[data-wa]'); if (!b) return;
   const w = S.words.find(x => x.id === b.dataset.id); if (!w) return;
   const a = b.dataset.wa;
-  if (a === 'say') say(w.word);
+  if (a === 'say') say(sp(w));
   else if (a === 'star') { w.star = !w.star; save(); b.classList.toggle('on', w.star); }
   else if (a === 'del') { if (await ask('단어 삭제', `"${w.word}"을(를) 삭제할까요? 학습 기록도 함께 지워져요.`, '삭제', true)) { S.words = S.words.filter(x => x !== w); save(); drawTable(); } }
   else if (a === 'edit') {
@@ -655,7 +824,7 @@ function parseLine(line) {
   else if (line.includes(';')) parts = line.split(';');
   else if (line.includes(',')) parts = line.split(',');
   else if (line.includes(':')) { const i = line.indexOf(':'); parts = [line.slice(0, i), line.slice(i + 1)]; }
-  else { const m = line.match(/^([A-Za-z][A-Za-z\s'’\-.()/~]*?)\s+([^A-Za-z].*)$/); if (!m) return null; parts = [m[1], m[2]]; }
+  else { const m = line.match(/^([A-Za-z~(][^가-힣]*?)\s+([~(\[]?[가-힣].*)$/); if (!m) return null; parts = [m[1], m[2]]; }
   parts = parts.map(s => s.trim());
   const word = parts[0], rest = parts.slice(1).filter(Boolean);
   let ex = '';

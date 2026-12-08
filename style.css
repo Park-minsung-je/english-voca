@@ -225,3 +225,14 @@ table.words td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:
 .rowbtn[data-wa=star].on{color:#e0a800}
 .stat.deckcard b{font-size:26px}
 .stat.deckcard:disabled{cursor:default;opacity:1}
+.spell{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:6px 0;margin-top:20px;font-family:var(--en);font-size:clamp(28px,6vw,40px);font-weight:700}
+.spell .tk{display:inline-flex;align-items:flex-end;gap:2px}
+.spell .sp{display:inline-block;width:.55em}
+.spell .ch{display:inline-block;min-width:.5em;text-align:center}
+.spell input.cell{width:1.05em!important;min-height:0!important;height:1.35em;padding:0!important;border:0!important;border-bottom:3px solid var(--blue)!important;border-radius:6px 6px 0 0!important;background:var(--hi-soft)!important;text-align:center;font:inherit!important;color:var(--blue)}
+.spell input.cell.ok{background:var(--ok-soft)!important;border-color:var(--ok)!important;color:var(--ok)}
+.spell input.cell.no{background:var(--bad-soft)!important;border-color:var(--bad)!important;color:var(--bad)}
+.feedback mark{background:var(--hi);color:#1b2a6b;border-radius:3px;padding:0 1px}
+.answer-in input.ko-in{font-family:inherit!important;font-size:20px!important}
+.answer-in button{flex:none;white-space:nowrap}
+.feedback:not(.ok):not(.no){background:var(--hi-soft)}
