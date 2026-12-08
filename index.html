@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>나만의 영단어장</title>
+<meta name="claude:search" content="내가 등록한 영어 단어로 공부하는 단어 암기 앱. 엑셀·CSV 파일이나 붙여넣기, 직접 입력으로 단어를 등록하고 플래시카드, 객관식, 스펠링 쓰기, 듣고 받아쓰기, 철자 배열, 짝 맞추기, 예문 빈칸, 랜덤 믹스로 외운다. 라이트너 간격 반복으로 복습할 단어를 알려주고 오답 노트와 학습 통계를 보여준다. Anki나 Quizlet 같은 단어 카드 학습 도구.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark">Aa</span><span>나만의 영단어장</span></div>
+  <nav class="tabs" id="tabs">
+    <button data-view="home" class="on">홈</button>
+    <button data-view="study">학습하기</button>
+    <button data-view="words">단어 관리</button>
+    <button data-view="import">가져오기</button>
+  </nav>
+</header>
+
+<main>
+  <!-- 홈 -->
+  <section class="view" id="view-home"></section>
+
+  <!-- 학습 설정 -->
+  <section class="view" id="view-study" hidden>
+    <h1>어떻게 외워볼까요?</h1>
+    <p class="sub">단어장과 범위를 고른 뒤 학습 방법을 누르세요.</p>
+    <div class="setup">
+      <label>단어장
+        <select id="st-deck"></select>
+      </label>
+      <label>범위
+        <select id="st-scope">
+          <option value="due">오늘 복습할 단어</option>
+          <option value="all">전체 단어</option>
+          <option value="new">아직 안 외운 새 단어</option>
+          <option value="wrong">자주 틀린 단어 (오답 노트)</option>
+          <option value="star">별표한 단어</option>
+        </select>
+      </label>
+      <label>개수
+        <select id="st-count">
+          <option value="10">10개</option>
+          <option value="20" selected>20개</option>
+          <option value="30">30개</option>
+          <option value="50">50개</option>
+          <option value="9999">모두</option>
+        </select>
+      </label>
+      <label>방향
+        <select id="st-dir">
+          <option value="en">영어 → 뜻</option>
+          <option value="ko">뜻 → 영어</option>
+        </select>
+      </label>
+    </div>
+    <label class="check"><input type="checkbox" id="st-auto"> 영어 단어를 자동으로 읽어주기</label>
+    <p class="avail" id="st-avail"></p>
+    <div class="modes" id="modes"></div>
+  </section>
+
+  <!-- 학습 진행 -->
+  <section class="view" id="view-play" hidden>
+    <div class="playbar">
+      <button class="ghost" id="pl-quit">← 그만하기</button>
+      <div class="prog"><div class="prog-fill" id="pl-fill"></div></div>
+      <span class="pl-count" id="pl-count"></span>
+    </div>
+    <div id="stage"></div>
+  </section>
+
+  <!-- 단어 관리 -->
+  <section class="view" id="view-words" hidden>
+    <div class="row-between">
+      <h1>단어 관리</h1>
+      <div class="deckbar">
+        <select id="w-deck"></select>
+        <button class="ghost" id="w-newdeck">+ 새 단어장</button>
+        <button class="ghost" id="w-renamedeck">이름 변경</button>
+        <button class="ghost danger" id="w-deldeck">단어장 삭제</button>
+      </div>
+    </div>
+    <form class="addform" id="addform">
+      <input id="a-word" placeholder="영어 단어 (예: abundant)" autocomplete="off" required>
+      <input id="a-mean" placeholder="뜻 (예: 풍부한)" autocomplete="off" required>
+      <input id="a-ex" placeholder="예문 (선택)" autocomplete="off">
+      <button class="primary" type="submit">추가</button>
+    </form>
+    <div class="row-between">
+      <input id="w-search" class="search" placeholder="단어나 뜻으로 검색" autocomplete="off">
+      <div class="deckbar">
+        <select id="w-sort">
+          <option value="new">최근 추가순</option>
+          <option value="az">ABC순</option>
+          <option value="wrong">많이 틀린순</option>
+          <option value="box">외운 정도순</option>
+        </select>
+        <button class="ghost" id="w-export">CSV 내보내기</button>
+      </div>
+    </div>
+    <p class="sub" id="w-info"></p>
+    <div class="tablewrap"><table class="words stack" id="w-table"></table></div>
+  </section>
+
+  <!-- 가져오기 -->
+  <section class="view" id="view-import" hidden>
+    <h1>단어 가져오기</h1>
+    <p class="sub">엑셀(.xlsx .xls), CSV, 텍스트 파일을 올리거나 엑셀에서 복사해 그대로 붙여넣으세요.
+      A열 = 영어 단어, B열 = 뜻, C열 = 예문(선택). 첫 줄이 제목(단어/뜻)이면 자동으로 건너뜁니다.</p>
+    <div class="importgrid">
+      <div class="panel">
+        <h2>파일 올리기</h2>
+        <label class="drop" id="drop">
+          <input type="file" id="i-file" accept=".xlsx,.xls,.csv,.tsv,.txt">
+          <strong>파일을 끌어다 놓거나 눌러서 선택</strong>
+          <span>.xlsx · .xls · .csv · .txt</span>
+        </label>
+        <h2>또는 붙여넣기</h2>
+        <textarea id="i-text" rows="8" placeholder="apple	사과&#10;abundant, 풍부한, Water is abundant here.&#10;run - 달리다"></textarea>
+        <p class="hint">한 줄에 한 단어. 탭(엑셀 복사), 쉼표, 세미콜론, | , " - ", ":" 로 구분할 수 있어요.</p>
+        <button class="ghost" id="i-sample">양식 예시 보기</button>
+      </div>
+      <div class="panel">
+        <h2>미리보기 <span class="badge" id="i-count">0개</span></h2>
+        <div class="tablewrap small"><table class="words" id="i-preview"></table></div>
+        <label>넣을 단어장
+          <select id="i-deck"></select>
+        </label>
+        <input id="i-newname" placeholder="새 단어장 이름" hidden>
+        <label class="check"><input type="checkbox" id="i-dedup" checked> 같은 단어장에 이미 있는 단어는 건너뛰기</label>
+        <button class="primary wide" id="i-go" disabled>단어 등록하기</button>
+        <p class="msg" id="i-msg"></p>
+      </div>
+    </div>
+    <div class="panel backup">
+      <h2>백업</h2>
+      <p class="sub">모든 단어와 학습 기록은 이 브라우저에 저장됩니다. 다른 기기로 옮기려면 백업 코드를 복사해 두세요.</p>
+      <div class="deckbar">
+        <button class="ghost" id="b-copy">백업 코드 복사</button>
+        <button class="ghost" id="b-file">백업 파일 저장</button>
+        <button class="ghost" id="b-restore">백업 복원</button>
+      </div>
+      <textarea id="b-text" rows="4" placeholder="복원할 백업 코드를 붙여넣고 '백업 복원'을 누르세요." hidden></textarea>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" id="sheet"></div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
